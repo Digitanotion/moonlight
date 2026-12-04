@@ -24,6 +24,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:moonlight/core/services/wakelock_coordinator.dart';
 import 'package:moonlight/core/widgets/app_logo_loader.dart';
 import 'package:moonlight/features/clubs/presentation/club_coins_ui.dart';
+import 'package:moonlight/features/gifts/fx/gift_fx_layer.dart';
 import 'package:moonlight/features/gifts/helpers/gift_visuals.dart';
 import 'package:moonlight/features/live_viewer/domain/entities.dart'
     show GiftItem;
@@ -557,10 +558,17 @@ class _ClubRoomScreenState extends State<ClubRoomScreen> {
               state: s,
               onCancel: () => Navigator.of(context).maybePop(),
             )
-          : AnimatedBuilder(
-              animation: c.rtc,
-              builder: (context, _) =>
-                  s.isAudio ? _audio(context, s) : _video(context, s),
+          : Stack(
+              fit: StackFit.expand,
+              children: [
+                AnimatedBuilder(
+                  animation: c.rtc,
+                  builder: (context, _) =>
+                      s.isAudio ? _audio(context, s) : _video(context, s),
+                ),
+                // Full-screen gift animations (never takes touches).
+                const Positioned.fill(child: GiftFxLayer()),
+              ],
             ),
     );
   }

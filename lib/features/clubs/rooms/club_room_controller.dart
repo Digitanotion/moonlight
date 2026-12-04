@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:moonlight/core/injection_container.dart';
 import 'package:moonlight/core/services/current_user_service.dart';
 import 'package:moonlight/core/services/pusher_service.dart';
+import 'package:moonlight/features/gifts/fx/gift_fx_service.dart';
 import 'package:moonlight/features/live_viewer/domain/entities.dart'
     show GiftItem;
 import 'package:uuid/uuid.dart';
@@ -363,6 +364,19 @@ class ClubRoomController with ChangeNotifier {
         )..seq = ++_seq,
       );
       if (gifts.length > 200) gifts.removeAt(0);
+      // Full-screen animation for everyone in the room (GiftFxLayer).
+      final code = gift['code']?.toString() ?? '';
+      if (code.isNotEmpty) {
+        GiftFx.instance.show(
+          GiftFxEvent(
+            giftCode: code,
+            giftTitle: gift['title']?.toString() ?? GiftFx.instance.titleFor(code),
+            senderName: from,
+            recipientName: to,
+            quantity: (p['quantity'] as num?)?.toInt() ?? 1,
+          ),
+        );
+      }
       _notify();
     });
 

@@ -14,6 +14,7 @@
 
 import 'dart:ui' as ui;
 
+import 'package:moonlight/features/gifts/fx/gift_fx_layer.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:moonlight/core/injection_container.dart';
@@ -320,6 +321,8 @@ class _GuestModeScreenState extends State<GuestModeScreen> {
                       const LoadingOverlay(),
                       const RoleChangeToast(),
                       const ReconnectionOverlay(),
+                      // Full-screen gift animations (never takes touches).
+                      const Positioned.fill(child: GiftFxLayer()),
 
                       Align(
                         alignment: Alignment.bottomLeft,

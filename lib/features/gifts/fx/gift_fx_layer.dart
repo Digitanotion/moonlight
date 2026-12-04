@@ -76,11 +76,24 @@ class _GiftFxLayerState extends State<GiftFxLayer>
     if (!_fx.hasFx(e.giftCode)) {
       // Catalog may not be loaded yet — load, then retry once.
       _fx.loadCatalog().then((_) {
-        if (mounted && _fx.hasFx(e.giftCode)) _add(e);
+        if (mounted && _fx.hasFx(e.giftCode)) _whenReady(e);
       });
       return;
     }
-    _add(e);
+    _whenReady(e);
+  }
+
+  /// Queues [e] once its animation is on the phone. On mobile data a gift's
+  /// file is downloaded the first time someone sends it; that can take a
+  /// while on a slow network, so other gifts keep playing meanwhile and this
+  /// one plays as soon as it arrives (dropped only after a minute).
+  void _whenReady(GiftFxEvent e) {
+    _fx
+        .fileFor(e.giftCode)
+        .timeout(const Duration(seconds: 60), onTimeout: () => null)
+        .then((path) {
+          if (path != null && mounted) _add(e);
+        });
   }
 
   void _add(GiftFxEvent e) {
@@ -112,9 +125,10 @@ class _GiftFxLayerState extends State<GiftFxLayer>
     _busy = true;
     final e = _queue.removeAt(0);
     try {
+      // Already downloaded (see _whenReady), so this is instant.
       final path = await _fx
           .fileFor(e.giftCode)
-          .timeout(const Duration(seconds: 10), onTimeout: () => null);
+          .timeout(const Duration(seconds: 5), onTimeout: () => null);
       if (path == null || !mounted) return _finish();
       final res = await GiftFx.native.invokeMapMethod<String, dynamic>('play', {
         'path': path,
