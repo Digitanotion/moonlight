@@ -9,6 +9,7 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:moonlight/features/gifts/fx/gift_fx_service.dart';
 import 'package:moonlight/features/gifts/helpers/gift_visuals.dart';
 import 'package:moonlight/features/live_viewer/presentation/bloc/viewer_bloc.dart';
 
@@ -22,7 +23,10 @@ class GiftOverlay extends StatelessWidget {
           p.showGiftToast != n.showGiftToast || p.gift != n.gift,
       builder: (_, s) {
         final g = s.gift;
-        if (!s.showGiftToast || g == null) return const SizedBox.shrink();
+        // Android plays the full-screen 3D animation instead (GiftFxLayer).
+        if (GiftFx.instance.supported || !s.showGiftToast || g == null) {
+          return const SizedBox.shrink();
+        }
 
         final hostName = s.host?.name ?? 'the host';
         return Align(
@@ -76,10 +80,13 @@ class _GiftSplashState extends State<_GiftSplash>
     end: Offset.zero,
   ).animate(CurvedAnimation(parent: _c, curve: Curves.easeOutCubic));
 
-  late final Animation<double> _scale = TweenSequence<double>([
-    TweenSequenceItem(tween: Tween(begin: 0.6, end: 1.12), weight: 45),
-    TweenSequenceItem(tween: Tween(begin: 1.12, end: 1.0), weight: 55),
-  ]).animate(CurvedAnimation(parent: _c, curve: Curves.easeOutBack));
+  late final Animation<double> _scale =
+      TweenSequence<double>([
+        TweenSequenceItem(tween: Tween(begin: 0.6, end: 1.12), weight: 45),
+        TweenSequenceItem(tween: Tween(begin: 1.12, end: 1.0), weight: 55),
+      ]).animate(
+        CurvedAnimation(parent: _c, curve: Curves.easeOutCubic),
+      ); // not easeOutBack: the sequence bounces; overshoot past 1.0 throws
 
   @override
   void dispose() {

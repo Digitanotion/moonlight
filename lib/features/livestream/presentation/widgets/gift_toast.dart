@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:moonlight/features/gifts/fx/gift_fx_service.dart';
 import 'package:moonlight/features/gifts/helpers/gift_visuals.dart';
 import 'package:moonlight/features/livestream/domain/entities/live_entities.dart';
 import 'package:moonlight/features/livestream/presentation/bloc/live_host_bloc.dart';
@@ -51,11 +52,14 @@ class _GiftToastState extends State<GiftToast>
       curve: const Interval(0.0, 0.8, curve: Curves.easeOut),
     );
 
-    _scaleAnimation = TweenSequence<double>([
-      TweenSequenceItem(tween: Tween(begin: 0.0, end: 1.2), weight: 40),
-      TweenSequenceItem(tween: Tween(begin: 1.2, end: 1.0), weight: 30),
-      TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.05), weight: 30),
-    ]).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutBack));
+    _scaleAnimation =
+        TweenSequence<double>([
+          TweenSequenceItem(tween: Tween(begin: 0.0, end: 1.2), weight: 40),
+          TweenSequenceItem(tween: Tween(begin: 1.2, end: 1.0), weight: 30),
+          TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.05), weight: 30),
+        ]).animate(
+          CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic),
+        ); // not easeOutBack: the sequence bounces; overshoot past 1.0 throws
 
     _slideAnimation = Tween<Offset>(
       begin: const Offset(-1, 0),
@@ -171,7 +175,10 @@ class _GiftToastState extends State<GiftToast>
           previous.gift != current.gift,
       listener: (context, state) {
         if (state.showGiftToast && state.gift != null) {
-          _addToQueue(state.gift!);
+          // Android plays the full-screen 3D animation instead (GiftFxLayer).
+          // This widget stays in the tree either way: it is what sizes the
+          // host page's Stack (without it the whole live screen is black).
+          if (!GiftFx.instance.supported) _addToQueue(state.gift!);
 
           Future.delayed(const Duration(milliseconds: 100), () {
             context.read<LiveHostBloc>().add(HideGiftToast());
@@ -230,11 +237,14 @@ class _AnimatedGiftToast extends StatelessWidget {
       curve: const Interval(0.0, 0.8, curve: Curves.easeOut),
     );
 
-    final scaleAnimation = TweenSequence<double>([
-      TweenSequenceItem(tween: Tween(begin: 0.0, end: 1.2), weight: 40),
-      TweenSequenceItem(tween: Tween(begin: 1.2, end: 1.0), weight: 30),
-      TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.05), weight: 30),
-    ]).animate(CurvedAnimation(parent: controller, curve: Curves.easeOutBack));
+    final scaleAnimation =
+        TweenSequence<double>([
+          TweenSequenceItem(tween: Tween(begin: 0.0, end: 1.2), weight: 40),
+          TweenSequenceItem(tween: Tween(begin: 1.2, end: 1.0), weight: 30),
+          TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.05), weight: 30),
+        ]).animate(
+          CurvedAnimation(parent: controller, curve: Curves.easeOutCubic),
+        ); // not easeOutBack: the sequence bounces; overshoot past 1.0 throws
 
     final glowAnimation = TweenSequence<double>([
       TweenSequenceItem(tween: Tween(begin: 0.0, end: 1.0), weight: 30),

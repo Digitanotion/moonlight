@@ -3,10 +3,12 @@
 // Full-screen gift animations ("gift FX"), TikTok-style: a big transparent
 // 3D video with sound over the live when an expensive gift is sent.
 //
-// Which gifts have one comes from the server's gift catalog: a gift's
-// `meta.fx.url` is its animation (a "side-by-side alpha" MP4 — see
-// android/.../GiftFxChannel.kt). Files are downloaded once and cached on
-// the phone, so a gift plays instantly the next time.
+// Every animation is built into the app (assets/gift_fx/<code>-v<n>.mp4, a
+// "side-by-side alpha" HEVC MP4 — see android/.../GiftFxChannel.kt), so
+// gifts play instantly, with no download. The server keeps H.264 copies
+// for the few phones without an HEVC decoder. The server's gift
+// catalog (`meta.fx` = {url, v}) can still ship a newer version of one or a
+// brand-new gift: only then is a file downloaded and cached.
 //
 // Anything that learns about a sent gift calls [GiftFx.instance.show];
 // the GiftFxLayer on screen (live viewer / host) plays them in order.
@@ -82,6 +84,55 @@ class GiftFx {
     });
   }
 
+  /// Animations built into the app: code → version (assets/gift_fx/).
+  /// Add a file there and a line here when a gift's video changes.
+  static const bundled = <String, int>{
+    'apple': 1,
+    'bible': 1,
+    'biscuit': 1,
+    'blueberry': 1,
+    'bra': 1,
+    'car': 1,
+    'chocolate': 1,
+    'cranberry': 1,
+    'cucumber': 1,
+    'diamond': 1,
+    'durian': 1,
+    'eagle': 1,
+    'elephant': 2,
+    'gold': 1,
+    'gold_ring': 1,
+    'grape': 1,
+    'guava': 1,
+    'handbag': 1,
+    'honeydew': 1,
+    'ice_cream': 1,
+    'jewelry': 1,
+    'kiwi': 1,
+    'lemon': 1,
+    'love': 1,
+    'milk': 1,
+    'moon': 1,
+    'nightingale': 1,
+    'panda': 1,
+    'pants': 1,
+    'passionfruit': 1,
+    'peacock': 1,
+    'pear': 1,
+    'perfume': 1,
+    'pineapple': 1,
+    'pizza': 1,
+    'quince': 1,
+    'quran': 1,
+    'rainbow': 1,
+    'rose': 1,
+    'satsuma': 1,
+    'shawarma': 1,
+    'strawberry': 1,
+    'universe': 1,
+    'wine': 1,
+  };
+
   Map<String, GiftFxSpec> _specs = {};
   Map<String, String> _titles = {};
   DateTime? _loadedAt;
@@ -94,8 +145,16 @@ class GiftFx {
     _events.add(e);
   }
 
-  /// Whether [code] has a full-screen animation (catalog must be loaded).
-  bool hasFx(String code) => _specs.containsKey(code);
+  /// Whether [code] has a full-screen animation (built in, or from the
+  /// server's catalog once loaded).
+  bool hasFx(String code) =>
+      bundled.containsKey(code) || _specs.containsKey(code);
+
+  /// The server has a newer animation for [code] than the built-in one.
+  bool _serverNewer(String code) {
+    final spec = _specs[code];
+    return spec != null && spec.version > (bundled[code] ?? 0);
+  }
 
   String titleFor(String code) => _titles[code] ?? _prettify(code);
 
@@ -142,18 +201,21 @@ class GiftFx {
     }
   }
 
-  /// Downloads every animation not on the phone yet, one at a time (called
-  /// when a live opens, so gifts play instantly) — on Wi-Fi only. All of
-  /// them together are ~55 MB, too much for mobile data: there a gift's
-  /// file is fetched the first time someone sends it (0.5–3 MB) and kept.
+  /// Downloads animations the server has newer than the built-in ones, one
+  /// at a time (called when a live opens) — on Wi-Fi only. On mobile data a
+  /// newer file is fetched the first time someone sends that gift; until it
+  /// is there the built-in version plays.
   Future<void> prefetchAll() async {
     if (!supported || _prefetching) return;
     _prefetching = true;
     try {
       await loadCatalog();
-      for (final code in _specs.keys.toList()) {
+      final hevc = await _hevcOk();
+      unawaited(_dropOldDownloads());
+      for (final code
+          in _specs.keys.where((c) => !hevc || _serverNewer(c)).toList()) {
         if (!await _onWifi()) return; // stop if they leave Wi-Fi
-        await fileFor(code);
+        await _fetch(code);
       }
     } finally {
       _prefetching = false;
@@ -172,15 +234,77 @@ class GiftFx {
     }
   }
 
-  /// Local file for [code]'s animation, downloading it if needed.
-  /// Null when the gift has none or the download fails.
+  /// Earlier builds downloaded every animation (~55 MB); the built-in ones
+  /// make those copies useless, so free the space.
+  Future<void> _dropOldDownloads() async {
+    try {
+      final dir = Directory(
+        '${(await getApplicationSupportDirectory()).path}/gift_fx',
+      );
+      if (!await dir.exists()) return;
+      await for (final f in dir.list()) {
+        final m = RegExp(
+          r'^(.+)_v(\d+)\.mp4(\.part)?$',
+        ).firstMatch(f.uri.pathSegments.last);
+        if (m == null) continue;
+        final v = int.parse(m.group(2)!);
+        if (_hevc == true && v <= (bundled[m.group(1)!] ?? 0)) {
+          try {
+            await f.delete();
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+  }
+
+  /// Where [code]'s animation is: "asset:…" for a built-in one, else a
+  /// downloaded file (fetched now if needed). Null when the gift has none
+  /// or the download fails.
   Future<String?> fileFor(String code) async {
-    await loadCatalog();
+    // Built-in files are HEVC; without a decoder use the server's H.264.
+    final builtIn = await _hevcOk() ? bundled[code] : null;
+    final asset = builtIn == null
+        ? null
+        : 'asset:assets/gift_fx/$code-v$builtIn.mp4';
+    if (asset != null) {
+      // Plays at once. If the server has a newer version, it is fetched in
+      // the background and used from the next time on.
+      unawaited(loadCatalog());
+      if (!_serverNewer(code)) return asset;
+      final newer = _ready['${code}_v${_specs[code]!.version}'];
+      if (newer != null) return newer;
+      unawaited(_fetch(code));
+      return asset;
+    }
+    await loadCatalog(); // a gift only the server knows about
+    return _fetch(code);
+  }
+
+  bool? _hevc;
+  Future<bool> _hevcOk() async {
+    if (_hevc != null) return _hevc!;
+    try {
+      final caps = await native.invokeMapMethod<String, dynamic>('caps');
+      _hevc = caps?['hevc'] == true;
+    } catch (_) {
+      _hevc = false;
+    }
+    return _hevc!;
+  }
+
+  /// Downloaded files, by `<code>_v<n>`.
+  final Map<String, String> _ready = {};
+
+  Future<String?> _fetch(String code) {
     final spec = _specs[code];
-    if (spec == null) return null;
+    if (spec == null) return Future.value(null);
     final key = '${code}_v${spec.version}';
     return _downloads[key] ??= _download(key, spec).then((p) {
-      if (p == null) _downloads.remove(key); // retry next time
+      if (p == null) {
+        _downloads.remove(key); // retry next time
+      } else {
+        _ready[key] = p;
+      }
       return p;
     });
   }

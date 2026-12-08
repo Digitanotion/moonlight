@@ -4,6 +4,8 @@ import android.app.Activity
 import android.graphics.PixelFormat
 import android.graphics.SurfaceTexture
 import android.media.AudioAttributes
+import android.media.MediaCodecList
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.opengl.EGL14
@@ -27,6 +29,8 @@ import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.content.res.AssetFileDescriptor
+import io.flutter.FlutterInjector
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 import java.nio.ByteBuffer
@@ -86,6 +90,9 @@ object GiftFxChannel {
                         result.error("play_failed", e.message, null)
                     }
                 }
+                // Built-in animations are HEVC (half the size of H.264);
+                // a phone without an HEVC decoder plays the server's H.264.
+                "caps" -> result.success(mapOf("hevc" to hasHevc()))
                 "stop" -> {
                     val id = (call.argument<Number>("textureId") ?: -1).toLong()
                     players.remove(id)?.release()
@@ -96,10 +103,24 @@ object GiftFxChannel {
         }
     }
 
+    private fun hasHevc(): Boolean = try {
+        MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
+            !info.isEncoder && info.supportedTypes.any {
+                it.equals(MediaFormat.MIMETYPE_VIDEO_HEVC, ignoreCase = true)
+            }
+        }
+    } catch (_: Throwable) {
+        false
+    }
+
     private fun tooHot(activity: Activity): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
         val pm = activity.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
-        return pm.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
+        // Not SEVERE: phones report that routinely while hosting a live
+        // (camera + streaming; an Oppo hits it at 41 °C skin), which hid
+        // every animation on hosts. CRITICAL is the step before Android
+        // starts shutting things down.
+        return pm.currentThermalStatus >= PowerManager.THERMAL_STATUS_CRITICAL
     }
 
     private fun emit(id: Long, type: String) = main.post {
@@ -141,7 +162,9 @@ object GiftFxChannel {
         init {
             val r = MediaMetadataRetriever()
             try {
-                r.setDataSource(path)
+                val afd = openAsset()
+                if (afd != null) afd.use { r.setDataSource(it.fileDescriptor, it.startOffset, it.length) }
+                else r.setDataSource(path)
                 videoW = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toInt() ?: 0
                 videoH = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toInt() ?: 0
             } finally {
@@ -150,6 +173,17 @@ object GiftFxChannel {
             if (videoW <= 0 || videoH <= 0) throw IllegalStateException("not a video: $path")
             outW = videoW / 2
             outH = videoH
+        }
+
+        /**
+         * "asset:assets/gift_fx/x.mp4" = an animation built into the app,
+         * read in place from the app package (stored uncompressed).
+         */
+        private fun openAsset(): AssetFileDescriptor? {
+            if (!path.startsWith("asset:")) return null
+            val key = FlutterInjector.instance().flutterLoader()
+                .getLookupKeyForAsset(path.removePrefix("asset:"))
+            return activity.assets.openFd(key)
         }
 
         /** Adds the see-through view over the app; playback starts when its surface is ready. */
@@ -356,7 +390,9 @@ object GiftFxChannel {
                         .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
                         .build(),
                 )
-                setDataSource(path)
+                val afd = openAsset()
+                if (afd != null) afd.use { setDataSource(it.fileDescriptor, it.startOffset, it.length) }
+                else setDataSource(path)
                 setSurface(videoSurface)
                 setVolume(volume, volume)
                 setOnPreparedListener { it.start() }

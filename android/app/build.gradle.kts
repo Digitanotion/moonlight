@@ -18,6 +18,22 @@ configurations.all {
     // screen-capture libs). Re-add screen sharing here in the future by
     // removing this exclude and declaring the permission in Play Console.
     exclude(group = "io.agora.rtc", module = "full-screen-sharing")
+
+    // App size: Agora's optional add-ons Moonlight never uses (about 26 MB
+    // per phone). Kept: clear-vision (beauty filter), noise suppression and
+    // echo cancellation. Re-add one by deleting its line here.
+    listOf(
+        "full-voice-drive",         // lip sync for avatars
+        "spatial-audio",            // 3D positional audio
+        "full-face-capture",        // face tracking for avatars
+        "full-face-detect",         // face detection
+        "full-virtual-background",  // background blur / replace
+        "audio-beauty",             // voice beautifier presets
+        "full-content-inspect",     // Agora's own content moderation
+        "full-video-av1-codec-enc", // AV1 video (H.264 is used)
+        "full-video-av1-codec-dec",
+        "full-vqa",                 // video quality analyzer
+    ).forEach { exclude(group = "io.agora.rtc", module = it) }
 }
 
 
@@ -76,6 +92,12 @@ android {
             isDebuggable = true
             // No signingConfig override — uses Gradle's built-in "debug" config.
         }
+    }
+
+    // Gift animations are read straight out of the app (no copy to storage),
+    // which needs them stored uncompressed.
+    androidResources {
+        noCompress += "mp4"
     }
 
     compileOptions {

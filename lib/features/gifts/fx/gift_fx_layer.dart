@@ -54,7 +54,7 @@ class _GiftFxLayerState extends State<GiftFxLayer>
     if (!_fx.supported) return;
     _eventSub = _fx.events.listen(_enqueue);
     _playerSub = _fx.playerEvents.listen(_onPlayerEvent);
-    // Have the animations on the phone before anyone sends one (Wi-Fi only).
+    // Fetch any newer animations the server has (Wi-Fi only).
     unawaited(_fx.prefetchAll());
   }
 
@@ -83,10 +83,9 @@ class _GiftFxLayerState extends State<GiftFxLayer>
     _whenReady(e);
   }
 
-  /// Queues [e] once its animation is on the phone. On mobile data a gift's
-  /// file is downloaded the first time someone sends it; that can take a
-  /// while on a slow network, so other gifts keep playing meanwhile and this
-  /// one plays as soon as it arrives (dropped only after a minute).
+  /// Queues [e] once its animation is ready: built-in ones at once; a gift
+  /// only the server has is downloaded first (other gifts keep playing
+  /// meanwhile; dropped only after a minute).
   void _whenReady(GiftFxEvent e) {
     _fx
         .fileFor(e.giftCode)
@@ -125,7 +124,7 @@ class _GiftFxLayerState extends State<GiftFxLayer>
     _busy = true;
     final e = _queue.removeAt(0);
     try {
-      // Already downloaded (see _whenReady), so this is instant.
+      // Ready already (see _whenReady), so this is instant.
       final path = await _fx
           .fileFor(e.giftCode)
           .timeout(const Duration(seconds: 5), onTimeout: () => null);

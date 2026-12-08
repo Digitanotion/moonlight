@@ -14,6 +14,7 @@
 
 import 'dart:ui' as ui;
 
+import 'package:moonlight/features/gifts/fx/gift_fx_service.dart';
 import 'package:moonlight/features/gifts/fx/gift_fx_layer.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -582,7 +583,10 @@ class _GiftToast extends StatelessWidget {
       buildWhen: (p, n) =>
           p.showGiftToast != n.showGiftToast || p.gift != n.gift,
       builder: (_, s) {
-        if (!s.showGiftToast || s.gift == null) return const SizedBox.shrink();
+        // Android plays the full-screen 3D animation instead (GiftFxLayer).
+        if (GiftFx.instance.supported || !s.showGiftToast || s.gift == null) {
+          return const SizedBox.shrink();
+        }
         final g = s.gift!;
         return Align(
           alignment: Alignment.centerLeft,
