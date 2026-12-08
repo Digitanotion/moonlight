@@ -15,3 +15,12 @@ Keyer options (env): WARM=1 recolour blue glow gold (blue screens);
 WARM=2 also turn purple semi-transparent glow gold (Bible);
 FADE=0.22 fade the bottom 22% (Car's road). Lower lo/hi (e.g. 14 38)
 keeps dark glass that reflects the backdrop solid (Wine).
+
+## Built-in app copies (HEVC, since 1.10.8+84)
+
+The app ships every gift at `assets/gift_fx/<code>-v<n>.mp4` and lists it in
+`GiftFx.bundled` (lib/features/gifts/fx/gift_fx_service.dart). Make that copy
+from the server's H.264 file:
+
+    swift hevc.swift in.mp4 out.mp4 0.35   # 0.35 = bitrate factor vs input
+    swift probe.swift out.mp4              # must say 8-bit Main, not Main10
