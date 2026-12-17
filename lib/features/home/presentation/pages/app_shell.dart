@@ -1,3 +1,4 @@
+import 'package:moonlight/features/chat/data/presence/chat_presence.dart';
 import 'package:moonlight/core/services/pending_agent_code_service.dart';
 import 'package:moonlight/core/services/scroll_to_top_service.dart';
 import 'package:flutter/material.dart';
@@ -30,6 +31,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     super.initState();
     PendingAgentCodeService.applyIfPending();
     WidgetsBinding.instance.addObserver(this);
+    // Chat "Online" / "Last seen" heartbeat while the app is open.
+    ChatPresence.instance.start();
     // Each app open: if the phone is missing a permission calls need,
     // walk the user through it. A short delay lets the home screen settle.
     Future<void>.delayed(const Duration(seconds: 2), () {
@@ -47,11 +50,13 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    ChatPresence.instance.stop();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    ChatPresence.instance.onLifecycle(state);
     // Back from the background: re-check (at most every few hours).
     if (state == AppLifecycleState.resumed && mounted) {
       CallSetupGate.maybeShow(context, onResume: true);

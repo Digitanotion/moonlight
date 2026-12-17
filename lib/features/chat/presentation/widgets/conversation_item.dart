@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:moonlight/core/theme/app_colors.dart';
 import 'package:moonlight/features/chat/data/models/chat_conversations.dart';
 import 'package:moonlight/features/chat/data/models/chat_models.dart';
+import 'package:moonlight/features/chat/data/presence/chat_presence.dart';
 
 class ConversationItem extends StatelessWidget {
   final ChatConversations conversation;
@@ -105,6 +106,32 @@ class ConversationItem extends StatelessWidget {
                         border: Border.all(color: AppColors.surface, width: 2),
                       ),
                       child: Icon(Icons.group, size: 12, color: Colors.white),
+                    ),
+                  ),
+                // Green dot while the other person is in the app.
+                if (conversation.isDirect)
+                  Positioned(
+                    bottom: 1,
+                    right: 1,
+                    child: ValueListenableBuilder<Map<String, UserPresence>>(
+                      valueListenable: ChatPresence.instance.contacts,
+                      builder: (context, map, _) {
+                        final online =
+                            map[conversation.otherUserUuid]?.online ?? false;
+                        if (!online) return const SizedBox.shrink();
+                        return Container(
+                          width: 14,
+                          height: 14,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF22C55E),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: AppColors.surface,
+                              width: 2,
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ),
               ],

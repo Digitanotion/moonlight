@@ -1,3 +1,4 @@
+import 'package:moonlight/features/chat/data/presence/chat_presence.dart';
 import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -85,6 +86,11 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
   Timer? _typingClearTimer;
   StreamSubscription<String>? _typingSub;
 
+  // "Online" / "Last seen" under the name (direct chats).
+  String? _presenceUuid;
+  Timer? _presenceTimer;
+  int _presenceTicks = 0;
+
   @override
   void initState() {
     super.initState();
@@ -115,6 +121,7 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
 
     _setupPusherListener();
     _scrollController.addListener(_onScroll);
+    _startPresence();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _handleScroll();
@@ -471,8 +478,34 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
     );
   }
 
+  /// Fetch the other person's status now; then once a minute redraw
+  /// "Last seen 5m ago", and every 3 minutes re-check someone shown as
+  /// online (live changes arrive over Pusher; this only catches a phone that
+  /// died without saying goodbye).
+  void _startPresence() {
+    if (widget.isClub) return;
+    _presenceUuid = widget.conversation.otherUserUuid;
+    ChatPresence.instance.refreshConversation(widget.conversation.uuid).then((
+      uuid,
+    ) {
+      if (mounted && uuid != null && uuid != _presenceUuid) {
+        setState(() => _presenceUuid = uuid);
+      }
+    });
+    _presenceTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (!mounted) return;
+      _presenceTicks++;
+      final online = ChatPresence.instance.of(_presenceUuid)?.online ?? false;
+      if (online && _presenceTicks % 3 == 0) {
+        ChatPresence.instance.refreshConversation(widget.conversation.uuid);
+      }
+      setState(() {});
+    });
+  }
+
   @override
   void dispose() {
+    _presenceTimer?.cancel();
     _recordTicker?.cancel();
     _recorder.dispose();
     _scrollDebounceTimer?.cancel();
@@ -3092,15 +3125,54 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
                     ),
                   ),
                   SizedBox(height: 2),
-                  Text(
-                    widget.isClub
-                        ? '${widget.conversation.memberCount ?? 0} members'
-                        : 'Tap to view profile',
-                    style: TextStyle(
-                      color: Colors.white.withOpacity(0.8),
-                      fontSize: 12,
+                  if (widget.isClub)
+                    Text(
+                      '${widget.conversation.memberCount ?? 0} members',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.8),
+                        fontSize: 12,
+                      ),
+                    )
+                  else
+                    ValueListenableBuilder<Map<String, UserPresence>>(
+                      valueListenable: ChatPresence.instance.contacts,
+                      builder: (context, map, _) {
+                        final p = map[_presenceUuid];
+                        final label = presenceLabel(
+                          p,
+                          use24h: MediaQuery.of(context).alwaysUse24HourFormat,
+                        );
+                        final online = p?.online ?? false;
+                        return Row(
+                          children: [
+                            if (online) ...[
+                              Container(
+                                width: 8,
+                                height: 8,
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFF4ADE80),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                            ],
+                            Flexible(
+                              child: Text(
+                                label ?? 'Tap to view profile',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Colors.white.withValues(
+                                    alpha: online ? 0.95 : 0.8,
+                                  ),
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
                     ),
-                  ),
                 ],
               ),
             ),
