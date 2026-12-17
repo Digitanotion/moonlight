@@ -9,6 +9,7 @@ import 'package:get_it/get_it.dart';
 import 'package:moonlight/core/network/error_parser.dart';
 import 'package:moonlight/core/services/follow_state_service.dart';
 import 'package:moonlight/core/services/like_memory.dart';
+import 'package:moonlight/features/feed/data/views/post_seen_views.dart';
 import 'package:moonlight/features/feed/domain/repositories/feed_repository.dart';
 import 'package:moonlight/features/post_view/domain/entities/post.dart';
 
@@ -88,6 +89,7 @@ class FeedCubit extends Cubit<FeedState> {
   final Random _random = Random();
 
   StreamSubscription<FollowChange>? _followSub;
+  StreamSubscription<Map<String, int>>? _viewsSub;
 
   FeedCubit(this.repo, {this.type, this.sort, this.country})
     : super(const FeedState()) {
@@ -99,11 +101,26 @@ class FeedCubit extends Cubit<FeedState> {
     _followSub = FollowStateService.instance.changes.listen((change) {
       _applyFollowChange(change.authorId, change.isFollowing);
     });
+    // View counts from posts seen in any feed (Discover / Watch / pager).
+    _viewsSub = PostSeenViews.instance.counts.listen(_applyViewCounts);
+  }
+
+  void _applyViewCounts(Map<String, int> counts) {
+    if (isClosed) return;
+    var changed = false;
+    final items = state.items.map((p) {
+      final n = counts[p.id];
+      if (n == null || n == p.views) return p;
+      changed = true;
+      return p.copyWith(views: n);
+    }).toList();
+    if (changed) emit(state.copyWith(items: items));
   }
 
   @override
   Future<void> close() {
     _followSub?.cancel();
+    _viewsSub?.cancel();
     return super.close();
   }
 
@@ -262,34 +279,13 @@ class FeedCubit extends Cubit<FeedState> {
     }
   }
 
-  /// Records a view on the backend and updates the feed card with the
-  /// server's actual count. Shows optimistic +1 immediately while the
-  /// request is in flight so the user sees instant feedback.
+  /// The post at [index] was opened (or shown full screen in the video
+  /// pager). Usually it was already counted when it was seen in the feed;
+  /// if not, it is counted now. The new count arrives through
+  /// PostSeenViews.counts (see _applyViewCounts).
   Future<void> incrementViewsAt(int index) async {
     if (index < 0 || index >= state.items.length) return;
-    final p = state.items[index];
-
-    // Optimistic +1 immediately
-    emit(
-      state.copyWith(
-        items: [...state.items]..[index] = p.copyWith(views: p.views + 1),
-      ),
-    );
-
-    try {
-      final serverViews = await repo.recordView(p.id);
-      // Update with actual server count if item still exists in list
-      if (index < state.items.length) {
-        emit(
-          state.copyWith(
-            items: [...state.items]
-              ..[index] = state.items[index].copyWith(views: serverViews),
-          ),
-        );
-      }
-    } catch (_) {
-      // Keep optimistic update on failure — don't roll back views
-    }
+    PostSeenViews.instance.seen(state.items[index].id, now: true);
   }
 
   /// Called when you return from PostView with an updated Post.

@@ -1,5 +1,6 @@
 // lib/features/feed/presentation/pages/feed_screen.dart
 
+import 'package:moonlight/features/feed/data/views/post_seen_views.dart';
 import 'dart:async';
 
 import 'package:moonlight/core/services/scroll_to_top_service.dart';
@@ -209,16 +210,19 @@ class _FeedBodyState extends State<FeedBody>
                     );
                   }
                   final post = s.items[postIndex];
-                  return FeedPostCard(
-                    post: post,
-                    onLike: () =>
-                        context.read<FeedCubit>().toggleLikeAt(postIndex),
-                    onOpenPost: () => _openPostAndBump(postIndex, post),
-                    onOpenProfile: () => _openProfile(post),
-                    onOpenVideoFeed: () => _openVideoFeed(postIndex),
-                    onCommentsChanged: (n) => context
-                        .read<FeedCubit>()
-                        .setCommentsCountAt(postIndex, n),
+                  return PostSeenTracker(
+                    postId: post.id,
+                    child: FeedPostCard(
+                      post: post,
+                      onLike: () =>
+                          context.read<FeedCubit>().toggleLikeAt(postIndex),
+                      onOpenPost: () => _openPostAndBump(postIndex, post),
+                      onOpenProfile: () => _openProfile(post),
+                      onOpenVideoFeed: () => _openVideoFeed(postIndex),
+                      onCommentsChanged: (n) => context
+                          .read<FeedCubit>()
+                          .setCommentsCountAt(postIndex, n),
+                    ),
                   );
                 },
                 separatorBuilder: (_, __) => const SizedBox(height: 14),

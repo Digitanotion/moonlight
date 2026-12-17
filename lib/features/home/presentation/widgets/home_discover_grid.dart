@@ -11,6 +11,7 @@
 // separate widget so the existing lives-only flow stays fully intact and
 // revertible if ever needed elsewhere.
 
+import 'package:moonlight/features/feed/data/views/post_seen_views.dart';
 import 'dart:async';
 
 import 'package:moonlight/core/services/scroll_to_top_service.dart';
@@ -230,9 +231,13 @@ class _HomeDiscoverGridState extends State<HomeDiscoverGrid>
                   child: PulsingDot(color: Color(0xFFE53935), size: 6),
                 );
               }
-              return VideoTileGrid(
-                post: videos[videoIndex],
-                onTap: () => _openVideo(videos, videoIndex),
+              // Counts as a view once it has been on screen for a second.
+              return PostSeenTracker(
+                postId: videos[videoIndex].id,
+                child: VideoTileGrid(
+                  post: videos[videoIndex],
+                  onTap: () => _openVideo(videos, videoIndex),
+                ),
               );
             },
           ),
