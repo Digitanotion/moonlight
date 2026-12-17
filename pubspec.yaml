@@ -1,6 +1,6 @@
 name: moonlight
 description: Moonlight Livestream App MVP
-version: 1.10.8+84
+version: 1.10.9+85
 
 # ==== ENVIRONMENT SECTION ====
 environment:
